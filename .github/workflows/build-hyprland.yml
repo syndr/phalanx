@@ -12,8 +12,8 @@ on:
     paths:
       - '.github/workflows/build-hyprland.yml'
       - '.github/workflows/build.yml'
-      - 'build/hyprland/*'
-      - 'build/base/*'
+      - 'build/hyprland/**'
+      - 'build/base/**'
       - '!**/README.md'
   workflow_dispatch:
 
