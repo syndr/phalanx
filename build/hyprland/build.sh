@@ -163,21 +163,31 @@ else
 fi
 
 # Bazzite's base image ships Terra X (terra-xorg-x11-server-Xwayland), which
-# conflicts with xorg-x11-server-Xwayland that the Hyprland copr builds
-# require. Remove the Terra package (same pattern as workstation-nofun
-# removing steam/lutris) so the classic Xorg Xwayland server can be installed
-# for Hyprland. Nothing in the base requires the Terra package
-# (rpm -q --whatrequires), so the removal is clean. Uses the copr's
-# hyprland-git build (newer than the 0.56.2 stable); note it is a moving git
-# snapshot - a broken snapshot fails the build in CI rather than shipping.
+# conflicts with the xorg-x11-server-Xwayland that the Hyprland copr builds
+# require. Swap it atomically for the classic Xorg Xwayland server (the same
+# pattern bazzite itself uses for switcheroo-control -> cardwire). A plain
+# `dnf5 remove` cascades on fc45: plasma-workspace and kwin require the
+# xorg-x11-server-Xwayland capability and Terra X is the base's only provider
+# of it, so the remove drags the whole login stack (plasmashell/plasmalogin/
+# kwin) out of the image - the image would ship with no greeter. The swap
+# keeps the capability satisfied in one transaction. Uses the copr's hyprland-git
+# build (newer than the 0.56.2 stable); note it is a moving git snapshot - a
+# broken snapshot fails the build in CI rather than shipping.
 if rpm -q terra-xorg-x11-server-Xwayland >/dev/null 2>&1; then
-  echo "Base image ships Terra X - removing it in favor of Xorg Xwayland"
-  dnf5 remove -y terra-xorg-x11-server-Xwayland
+  echo "Base image ships Terra X - swapping it for Xorg Xwayland"
+  dnf5 swap -y terra-xorg-x11-server-Xwayland xorg-x11-server-Xwayland
 fi
 hyprland_packages[0]=hyprland-git
 
 echo "Installing Hyprland and dependencies"
 dnf5 install -y "${hyprland_packages[@]}"
+
+# Canary: the login stack must survive the package operations above. If a
+# future base change re-introduces the removal cascade (or drops the stack
+# entirely), fail the build instead of shipping an image with no greeter.
+command -v plasmalogin >/dev/null || { echo "FATAL: plasmalogin missing from image"; exit 1; }
+command -v kwin_wayland >/dev/null || { echo "FATAL: kwin_wayland missing from image"; exit 1; }
+test -L /etc/systemd/system/display-manager.service || { echo "FATAL: display-manager alias missing"; exit 1; }
 
 echo "Installing Lan Mouse"
 "${SCRIPT_DIR}/install-lan-mouse.sh"
