@@ -42,7 +42,7 @@ Modern Wayland compositor desktop environment:
 - Complete desktop stack (Waybar, SwayNotificationCenter, wlogout)
 - Wallpaper and theming (swww, wallust, Kvantum, hyprcursor)
 - Screen utilities (hyprlock, hypridle, grim, slurp)
-- Plugin build dependencies included for hyprpm customization
+- Working `hyprpm`: plugin build toolchain and matching Hyprland headers are in the image (see below)
 - Audio/media tools (pavucontrol, playerctl, mpv, cava)
 
 > **Hyprland build source:** this variant installs the **`hyprland-git`**
@@ -55,6 +55,22 @@ Modern Wayland compositor desktop environment:
 > On Bazzite (Terra X) bases the build also removes
 > `terra-xorg-x11-server-Xwayland` and installs the classic Xorg Xwayland
 > server, which Hyprland's X11 support requires.
+
+**Hyprland plugins (`hyprpm`):** the build toolchain and the headers for the
+installed Hyprland commit ship in the image, so plugins build directly on the
+host:
+
+```bash
+hyprpm update --system-headers   # first run, and after an image update moves Hyprland
+hyprpm add https://github.com/hyprwm/hyprland-plugins
+hyprpm enable <plugin>
+```
+
+Plain `hyprpm update` works too; it clones Hyprland and manages its own copy of
+the headers instead of using the packaged ones. Because the image tracks
+`hyprland-git`, a plugin that fails to compile has usually just not caught up
+with the snapshot's API yet. Background:
+[ADR](docs/adr/ship-hyprpm-build-deps-in-hyprland-image.md).
 
 ### `workstation`
 Full-featured development environment:
