@@ -50,7 +50,11 @@ disabled by default:
    `hyprland-git-devel`, `cmake`, `meson`, `ninja-build`, plus the tools the
    base already carries (`gcc-c++`, `git-core`, `cpio`, `make`,
    `pkgconf-pkg-config`), listed explicitly. `hyprland-git-devel` pulls the
-   remaining `-devel` packages itself.
+   `-devel` packages Hyprland's own headers need. Libraries that popular
+   plugins build against but Hyprland does not require are added by hand:
+   `hyprlang-devel` (hyprchroma, hyprtasking, Hyprspace) and `glm-devel`
+   (hyprgrass). Test-only dependencies (`doctest`) and unpackaged ones that
+   plugins vendor as subprojects (`wf-touch`) stay out.
 2. **Source override-matching `-devel` packages from Bazzite's own repos** by
    enabling `terra-mesa` and `fedora-multimedia` for that one transaction only
    (`--enablerepo`), so they cannot change the main package set. A repo that is
@@ -61,7 +65,8 @@ disabled by default:
 4. **Fail the build if hyprpm would not work**: canaries assert that
    `hyprland-git` and `hyprland-git-devel` are the same build, that
    `pkg-config` resolves `hyprland`, that every tool hyprpm checks for is on
-   `PATH`, and that the login stack survived.
+   `PATH`, that the plugin libraries resolve (`hyprlang-devel` matching the
+   installed `hyprlang`), and that the login stack survived.
 5. **Remove the distrobox recipe** (`build/hyprland/justfiles/60-custom.just`).
 
 ## Consequences
