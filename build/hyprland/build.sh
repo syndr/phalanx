@@ -104,6 +104,11 @@ hyprland_plugin_build_deps=(
   hyprland-git-devel
   cmake meson ninja-build
   gcc-c++ git-core cpio make pkgconf-pkg-config
+
+  # Libraries plugins commonly build against that Hyprland's own headers do
+  # not pull: hyprlang (hyprchroma, hyprtasking, Hyprspace), glm (hyprgrass,
+  # via its wf-touch subproject).
+  hyprlang-devel glm-devel
 )
 
 # Bazzite replaces some Fedora libraries with its own builds and excludes the
@@ -212,6 +217,16 @@ pkg-config --exists hyprland || { echo "FATAL: pkg-config cannot resolve hyprlan
 for dep in hyprpm cmake cpio hyprwayland-scanner pkg-config git g++ gcc; do
   command -v "$dep" >/dev/null || { echo "FATAL: hyprpm dependency missing from image: $dep"; exit 1; }
 done
+# Plugin libraries. hyprlang-devel must match the installed hyprlang, not
+# Fedora's older build. glm ships no .pc; meson finds it through its CMake config.
+pkg-config --exists hyprlang || { echo "FATAL: pkg-config cannot resolve hyprlang"; exit 1; }
+hyprlang_evr="$(rpm -q --qf '%{EVR}' hyprlang)"
+hyprlang_devel_evr="$(rpm -q --qf '%{EVR}' hyprlang-devel)"
+if [[ "$hyprlang_evr" != "$hyprlang_devel_evr" ]]; then
+  echo "FATAL: hyprlang ($hyprlang_evr) and hyprlang-devel ($hyprlang_devel_evr) differ"
+  exit 1
+fi
+test -e /usr/share/cmake/glm/glmConfig.cmake || { echo "FATAL: glm CMake config missing (glm-devel)"; exit 1; }
 # ...and installing ~120 -devel packages must not have disturbed the login stack.
 command -v plasmalogin >/dev/null || { echo "FATAL: plasmalogin missing after plugin build deps"; exit 1; }
 command -v kwin_wayland >/dev/null || { echo "FATAL: kwin_wayland missing after plugin build deps"; exit 1; }
