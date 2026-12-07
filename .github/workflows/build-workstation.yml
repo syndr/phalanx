@@ -7,8 +7,11 @@ on:
     paths:
       - '.github/workflows/build-workstation.yml'
       - '.github/workflows/build.yml'
-      - 'build/workstation/*'
-      - 'build/base/*'
+      - 'build/workstation/**'
+      - 'build/workstation-nofun/**'
+      # workstation/build.sh sources hyprland/build.sh
+      - 'build/hyprland/**'
+      - 'build/base/**'
       - '!**/*.md'
   schedule:
     - cron: '45 21 * * 1'  # 2:45pm MT Mondays
@@ -18,8 +21,11 @@ on:
     paths:
       - '.github/workflows/build-workstation.yml'
       - '.github/workflows/build.yml'
-      - 'build/workstation/*'
-      - 'build/base/*'
+      - 'build/workstation/**'
+      - 'build/workstation-nofun/**'
+      # workstation/build.sh sources hyprland/build.sh
+      - 'build/hyprland/**'
+      - 'build/base/**'
       - '!**/*.md'
   workflow_dispatch:
 
