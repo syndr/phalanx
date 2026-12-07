@@ -85,7 +85,9 @@ The project uses a single unified `Containerfile` with build-time parameterizati
   - Includes Waybar, SwayNotificationCenter, hyprlock, hypridle, wlogout
   - Wallpaper and theming tools (swww, wallust, Kvantum, hyprcursor)
   - Screenshot utilities (grim, slurp, swappy)
-  - Plugin build dependencies for hyprpm customization
+  - Installs hyprpm build dependencies (hyprland-git-devel, cmake, meson, ninja) so plugins build on the host;
+    matching -devel packages for bazzite-overridden libs come from the terra-mesa / fedora-multimedia repos
+    (see docs/adr/ship-hyprpm-build-deps-in-hyprland-image.md)
   - Handles Qt version compatibility for polkit agent selection
 
 - **workstation/build.sh**:
@@ -227,7 +229,7 @@ cosign verify --key cosign.pub ghcr.io/syndr/phalanx-base:latest
 - COPR repositories for latest Hyprland packages (lionheartp/Hyprland, etc.)
 - Complete desktop stack: Waybar, SwayNotificationCenter, hyprlock, hypridle
 - Wallpaper and theming: swww, wallust, Kvantum, hyprcursor
-- Plugin build dependencies included for hyprpm customization
+- hyprpm build dependencies and matching Hyprland headers in the image (`hyprpm update --system-headers`)
 - Qt version detection for polkit agent compatibility (NVIDIA images)
 - Unified with main Containerfile build system
 

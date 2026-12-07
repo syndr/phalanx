@@ -29,5 +29,6 @@ decision, add a **new** ADR that supersedes the old one rather than editing it.
 
 - [Build on bootc-native bazzite bases](build-on-bootc-native-bases.md)
 - [Provide swaylock-plugin screensaver lockscreen dependencies in the hyprland image](provide-swaylock-plugin-screensaver-lockscreen-deps.md)
+- [Ship hyprpm build dependencies in the hyprland image](ship-hyprpm-build-deps-in-hyprland-image.md)
 
 [nygard]: https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions

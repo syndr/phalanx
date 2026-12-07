@@ -90,38 +90,30 @@ hyprland_packages=(
   hyprutils hyprgraphics hyprlang aquamarine
 )
 
-# Development packages for hyprpm plugin building
-# NOTE: These are NOT installed on the base image due to gcc version conflicts.
-# Instead, use the hyprland-build distrobox container for plugin compilation.
-# Run: ujust setup-hyprland-build create
-# Then: ujust setup-hyprland-build enter
+# Build dependencies for hyprpm (Hyprland plugin manager), installed in the
+# image so plugins compile on the host. See
+# docs/adr/ship-hyprpm-build-deps-in-hyprland-image.md.
+#
+# hyprland-git-devel ships the headers + hyprland.pc for the exact commit of
+# the hyprland-git binary and pulls every -devel the headers need (aquamarine,
+# hypr*, wayland, xcb, pango, ...). cmake/meson/ninja cover the build systems
+# plugins use (and hyprpm's own header build). The rest is already in the
+# bazzite base; it is listed so the requirement is explicit - hyprpm refuses
+# to run without cmake, cpio, hyprwayland-scanner, pkg-config, git, g++, gcc.
 hyprland_plugin_build_deps=(
-  # Build tools
-  meson cmake gcc-c++ ninja-build
+  hyprland-git-devel
+  cmake meson ninja-build
+  gcc-c++ git-core cpio make pkgconf-pkg-config
+)
 
-  # Hyprland development headers
-  #hyprland-devel
-  hyprwayland-scanner-devel hyprlang-devel hyprcursor-devel
-  hyprutils-devel hyprgraphics-devel
-
-  # Wayland development
-  wayland-devel wayland-protocols-devel
-
-  # Graphics development
-  libX11-devel aquamarine-devel
-
-  # Input and display
-  libxcb-devel libxkbcommon-devel libXcursor-devel libinput-devel
-  xcb-util-wm-devel xcb-util-errors-devel
-
-  # Misc libraries
-  re2-devel libuuid-devel tomlplusplus-devel
-
-  # Rendering libraries
-  pixman-devel cairo-devel pango-devel
-
-  # OpenGL/GLES development
-  mesa-libGL-devel mesa-libGLES-devel mesa-libEGL-devel mesa-libgbm-devel
+# Bazzite replaces some Fedora libraries with its own builds and excludes the
+# Fedora ones, so the matching -devel packages only exist in the repos those
+# builds come from - which are disabled by default:
+#   terra-mesa        - mesa-libgbm-devel (Fedora mesa-* is excluded)
+#   fedora-multimedia - libheif-devel (else dnf downgrades libheif to Fedora's)
+hyprland_plugin_build_repos=(
+  terra-mesa
+  fedora-multimedia
 )
 
 # Check for -v argument in $@
@@ -189,6 +181,41 @@ command -v plasmalogin >/dev/null || { echo "FATAL: plasmalogin missing from ima
 command -v kwin_wayland >/dev/null || { echo "FATAL: kwin_wayland missing from image"; exit 1; }
 test -L /etc/systemd/system/display-manager.service || { echo "FATAL: display-manager alias missing"; exit 1; }
 
+# hyprpm plugin build dependencies. A separate transaction, so the extra repos
+# below cannot influence the main package set above. --no-allow-downgrade fails
+# the build instead of silently regressing a bazzite-overridden library if the
+# base grows another override whose -devel we do not yet source correctly.
+plugin_repo_args=()
+# Captured first: `grep -q` closing a live pipe early would trip pipefail.
+known_repos="$(dnf5 repo list --all | awk '{print $1}')"
+for repo in "${hyprland_plugin_build_repos[@]}"; do
+  if grep -qx "$repo" <<<"$known_repos"; then
+    plugin_repo_args+=("--enablerepo=$repo")
+  else
+    echo "Repository $repo not present in this base - not enabling it"
+  fi
+done
+
+echo "Installing hyprpm plugin build dependencies"
+dnf5 install -y --no-allow-downgrade "${plugin_repo_args[@]}" "${hyprland_plugin_build_deps[@]}"
+
+# Canaries: hyprpm must be usable from first boot.
+# Headers must be from the same build as the compositor, or every plugin
+# compiled against them is rejected (or worse, loaded with a mismatched ABI).
+hypr_evr="$(rpm -q --qf '%{EVR}' hyprland-git)"
+hypr_devel_evr="$(rpm -q --qf '%{EVR}' hyprland-git-devel)"
+if [[ "$hypr_evr" != "$hypr_devel_evr" ]]; then
+  echo "FATAL: hyprland-git ($hypr_evr) and hyprland-git-devel ($hypr_devel_evr) differ"
+  exit 1
+fi
+pkg-config --exists hyprland || { echo "FATAL: pkg-config cannot resolve hyprland (missing -devel dependency?)"; exit 1; }
+for dep in hyprpm cmake cpio hyprwayland-scanner pkg-config git g++ gcc; do
+  command -v "$dep" >/dev/null || { echo "FATAL: hyprpm dependency missing from image: $dep"; exit 1; }
+done
+# ...and installing ~120 -devel packages must not have disturbed the login stack.
+command -v plasmalogin >/dev/null || { echo "FATAL: plasmalogin missing after plugin build deps"; exit 1; }
+command -v kwin_wayland >/dev/null || { echo "FATAL: kwin_wayland missing after plugin build deps"; exit 1; }
+
 echo "Installing Lan Mouse"
 "${SCRIPT_DIR}/install-lan-mouse.sh"
 
@@ -225,12 +252,3 @@ EOF
 else
   echo "swaylock-plugin PAM file provided by RPM"
 fi
-
-# NOTE: Plugin build dependencies are NOT installed here due to gcc version conflicts
-# with the base image. Instead, users should use the hyprland-build distrobox container.
-# Run: ujust setup-hyprland-build create
-echo "Skipping plugin build dependencies (use hyprland-build distrobox instead)"
-
-# Install ujust recipe for hyprland plugin building
-echo "Installing hyprland-build ujust recipe"
-install -Dm644 "${SCRIPT_DIR}/justfiles/60-custom.just" /usr/share/ublue-os/just/60-custom.just
