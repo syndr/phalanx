@@ -88,6 +88,9 @@ The project uses a single unified `Containerfile` with build-time parameterizati
   - Installs hyprpm build dependencies (hyprland-git-devel, cmake, meson, ninja) so plugins build on the host;
     matching -devel packages for bazzite-overridden libs come from the terra-mesa / fedora-multimedia repos
     (see docs/adr/ship-hyprpm-build-deps-in-hyprland-image.md)
+  - When terra-mesa runs a patch level ahead of the base's version-locked mesa, installs its
+    mesa-libgbm-devel with --nodeps and emits a CI warning instead of failing
+    (see docs/adr/tolerate-mesa-patch-skew-for-hyprpm-headers.md)
   - Handles Qt version compatibility for polkit agent selection
 
 - **workstation/build.sh**:

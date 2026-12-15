@@ -114,7 +114,8 @@ hyprland_plugin_build_deps=(
 # Bazzite replaces some Fedora libraries with its own builds and excludes the
 # Fedora ones, so the matching -devel packages only exist in the repos those
 # builds come from - which are disabled by default:
-#   terra-mesa        - mesa-libgbm-devel (Fedora mesa-* is excluded)
+#   terra-mesa        - mesa-libgbm-devel (Fedora mesa-* is excluded); see the
+#                       "Mesa skew" step below for when it runs ahead of the base
 #   fedora-multimedia - libheif-devel (else dnf downgrades libheif to Fedora's)
 hyprland_plugin_build_repos=(
   terra-mesa
@@ -201,6 +202,43 @@ for repo in "${hyprland_plugin_build_repos[@]}"; do
   fi
 done
 
+# Mesa skew. Bazzite version-locks mesa to the build in the base image, while
+# terra-mesa keeps only its latest build - so between a terra-mesa bump and the
+# next bazzite stable no mesa-libgbm-devel matches the installed mesa-libgbm
+# (the -devel requires the exact EVR) and the transaction below cannot resolve.
+# For a patch-level skew, install terra-mesa's newer headers without the
+# exact-version dependency instead of failing every hyprland/workstation build
+# until bazzite catches up. A major.minor difference still fails the build.
+# See docs/adr/tolerate-mesa-patch-skew-for-hyprpm-headers.md.
+arch="$(rpm -E %_arch)"
+gbm_evr="$(rpm -q --qf '%{EVR}' "mesa-libgbm.$arch")"
+gbm_version="$(rpm -q --qf '%{VERSION}' "mesa-libgbm.$arch")"
+gbm_devel_evrs="$(dnf5 repoquery -q "${plugin_repo_args[@]}" --qf '%{evr}\n' "mesa-libgbm-devel.$arch")"
+if grep -qxF "$gbm_evr" <<<"$gbm_devel_evrs"; then
+  echo "mesa-libgbm-devel $gbm_evr is available - no mesa skew"
+else
+  echo "No mesa-libgbm-devel matches the installed mesa-libgbm $gbm_evr"
+  gbm_devel_latest="$(dnf5 repoquery -q --disablerepo='*' --enablerepo=terra-mesa --latest-limit=1 \
+    --qf '%{version} %{evr}\n' "mesa-libgbm-devel.$arch" || true)"
+  read -r gbm_devel_version gbm_devel_evr <<<"$gbm_devel_latest" || true
+  if [[ -z "${gbm_devel_evr:-}" ]]; then
+    echo "FATAL: terra-mesa offers no mesa-libgbm-devel to fall back to"
+    exit 1
+  fi
+  if [[ "${gbm_devel_version%.*}" != "${gbm_version%.*}" ]]; then
+    echo "FATAL: mesa-libgbm-devel $gbm_devel_evr is not a patch-level match for mesa-libgbm $gbm_evr"
+    exit 1
+  fi
+  echo "::warning::mesa skew: base ships mesa-libgbm $gbm_evr, installing mesa-libgbm-devel $gbm_devel_evr headers"
+  gbm_devel_dir="$(mktemp -d)"
+  dnf5 download --disablerepo='*' --enablerepo=terra-mesa --destdir "$gbm_devel_dir" \
+    "mesa-libgbm-devel-${gbm_devel_evr}.$arch"
+  rpmkeys --import "/etc/pki/rpm-gpg/RPM-GPG-KEY-terra${RELEASE}-mesa"
+  rpmkeys --checksig "$gbm_devel_dir"/*.rpm
+  rpm -Uvh --nodeps "$gbm_devel_dir"/*.rpm
+  rm -rf "$gbm_devel_dir"
+fi
+
 echo "Installing hyprpm plugin build dependencies"
 dnf5 install -y --no-allow-downgrade "${plugin_repo_args[@]}" "${hyprland_plugin_build_deps[@]}"
 
@@ -213,6 +251,7 @@ if [[ "$hypr_evr" != "$hypr_devel_evr" ]]; then
   echo "FATAL: hyprland-git ($hypr_evr) and hyprland-git-devel ($hypr_devel_evr) differ"
   exit 1
 fi
+pkg-config --exists gbm || { echo "FATAL: pkg-config cannot resolve gbm (mesa-libgbm-devel)"; exit 1; }
 pkg-config --exists hyprland || { echo "FATAL: pkg-config cannot resolve hyprland (missing -devel dependency?)"; exit 1; }
 for dep in hyprpm cmake cpio hyprwayland-scanner pkg-config git g++ gcc; do
   command -v "$dep" >/dev/null || { echo "FATAL: hyprpm dependency missing from image: $dep"; exit 1; }
